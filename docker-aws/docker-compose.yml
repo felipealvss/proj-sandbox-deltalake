@@ -1,0 +1,29 @@
+# docker-compose.yml
+services:
+  data_toolkit:
+    # Use 'build' em vez de apenas 'image'
+    build:
+      context: .  # Onde o Dockerfile está (neste caso, o diretório atual)
+      dockerfile: Dockerfile
+    
+    # Você ainda mantém o nome da imagem para referência local
+    image: data-toolkit:latest 
+    
+    container_name: data_toolkit_shell
+
+    ports:
+      - "8888:8888" # (Porta do Jupyter)
+      - "8501:8501" # NOVO: Porta do Streamlit
+    
+    volumes:
+      - ~/.aws:/root/.aws:ro
+      - .:/workspace:cached 
+
+    working_dir: /workspace
+
+    environment:
+      - AWS_PROFILE=docker-manual-profile
+      #docker-manual-profile
+      - AWS_REGION=sa-east-1
+    stdin_open: true
+    tty: true

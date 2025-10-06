@@ -1,0 +1,11 @@
+.venv
+dump/*
+src/tests
+__pycache__
+*.pyc
+.env
+.DS_Store
+.idea
+.vscode
+data
+log
