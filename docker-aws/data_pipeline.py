@@ -108,7 +108,7 @@ def run_delta_download_and_query(delta_table_prefix: str) -> Tuple[bool, str, in
             local_file_path = os.path.join(local_target_dir, rel_path)
             
             # Garante que o diretório pai do arquivo existe (para caminhos particionados)
-            os.makedirs(local_file_path, exist_ok=True)
+            os.makedirs(os.path.dirname(local_file_path), exist_ok=True)
             
             # --- Correção 1: Checagem de existência local para idempotência ---
             if os.path.exists(local_file_path):
@@ -135,7 +135,7 @@ def run_delta_download_and_query(delta_table_prefix: str) -> Tuple[bool, str, in
         parquet_glob = os.path.join(local_target_dir, "**/*.parquet")
         
         # Cria uma tabela no DuckDB a partir dos arquivos baixados
-        query = f"CREATE OR REPLACE TABLE data_table AS SELECT * FROM read_parquet('{parquet_glob}', RECURSIVE=TRUE)"
+        query = f"CREATE OR REPLACE TABLE data_table AS SELECT * FROM read_parquet('{local_target_dir}')"
         con.execute(query)
         
         # Executa uma consulta de contagem para validação
