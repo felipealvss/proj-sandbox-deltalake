@@ -131,10 +131,8 @@ def run_delta_download_and_query(delta_table_prefix: str) -> Tuple[bool, str, in
         
         con.execute("INSTALL delta; LOAD delta;")
         
-        # O DuckDB irá ler todos os arquivos .parquet dentro do diretório, incluindo partições (RECURSIVE=TRUE)
-        parquet_glob = os.path.join(local_target_dir, "**/*.parquet")
-        
-        # Cria uma tabela no DuckDB a partir dos arquivos baixados
+        # Cria uma tabela no DuckDB a partir dos arquivos baixados. 
+        # Aponta o DuckDB diretamente para o diretório raiz local (forma mais robusta).
         query = f"CREATE OR REPLACE TABLE data_table AS SELECT * FROM read_parquet('{local_target_dir}')"
         con.execute(query)
         
