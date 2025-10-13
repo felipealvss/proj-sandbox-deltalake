@@ -3,8 +3,9 @@ import duckdb
 import os
 import pandas as pd
 
-# O diretório persistente no container
-WORKSPACE_DIR = "/workspace"
+# --- Configurações de Caminho ---
+# CORREÇÃO: Usa o diretório de trabalho compartilhado /app
+WORKSPACE_DIR = "/app" 
 DB_PATH = os.path.join(WORKSPACE_DIR, "delta_cache.duckdb")
 
 def run_query_page():
@@ -14,6 +15,7 @@ def run_query_page():
     st.markdown("Execute consultas SQL diretamente sobre a tabela **`data_table`** (que contém os dados Delta Lake baixados localmente).")
 
     # Verifica se a tabela já foi processada
+    # CORREÇÃO: Agora verifica o path correto
     if not os.path.exists(DB_PATH):
         st.error("O banco de dados DuckDB (delta_cache.duckdb) ainda não foi criado.")
         st.warning("Por favor, navegue para a página **'1. Status do Pipeline'** e execute o download/análise de uma tabela Delta primeiro.")
@@ -36,7 +38,6 @@ def run_query_page():
         # Garante que a conexão DuckDB é fechada após o uso
         con = None
         try:
-            # Conecta ao banco de dados persistente
             con = duckdb.connect(DB_PATH)
             
             # Executa a query
@@ -59,6 +60,5 @@ def run_query_page():
             if con:
                 con.close()
                 
-# Chamada da função da página (necessário se usar app.py como switcher)
 if __name__ == "__main__":
     run_query_page()

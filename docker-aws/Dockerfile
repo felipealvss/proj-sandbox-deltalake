@@ -1,48 +1,49 @@
-# Use uma imagem base Python 3.10
-FROM python:3.10-slim-bullseye
+# --- ESTRATÉGIA FINAL: Imagem Spark Oficial (Ubuntu Base) ---
+FROM spark:3.4.1-scala2.12-java11-python3-ubuntu
 
 # Variáveis de ambiente
-ENV SPARK_VERSION="3.4.0" \
-    HADOOP_VERSION="3" \
-    SPARK_HOME="/opt/spark" \
-    # Define o diretório de volume conforme usado em data_pipeline.py
-    WORKSPACE_DIR="/workspace" 
+ENV WORKSPACE_DIR="/app"
+ENV SPARK_VERSION="3.4.1" \
+    DELTA_CORE_VERSION="2.4.0" \
+    SCALA_VERSION="2.12" 
 
-# Adicione o Spark e o Poetry ao PATH para que os comandos sejam reconhecidos
-ENV PATH="/root/.local/bin:$SPARK_HOME/bin:$SPARK_HOME/sbin:$PATH"
+# CORREÇÃO CRÍTICA: Variável de ambiente PySpark para injeção de pacotes Maven
+ENV DELTA_PACKAGES="io.delta:delta-core_${SCALA_VERSION}:${DELTA_CORE_VERSION},org.apache.hadoop:hadoop-aws:3.3.1,com.amazonaws:aws-java-sdk-bundle:1.11.901"
+ENV PYSPARK_SUBMIT_ARGS="--packages ${DELTA_PACKAGES} pyspark-shell"
 
-# Instala ferramentas necessárias e baixa o Spark
+# O usuário padrão é 'root' na base Ubuntu.
+USER root
+
+# Instalação de ferramentas de build e libs
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    openjdk-11-jre-headless \
-    curl \
+    build-essential \
     git \
-    && rm -rf /var/lib/apt/lists/* \
-    && curl -o /tmp/spark.tgz "https://archive.apache.org/dist/spark/spark-$SPARK_VERSION/spark-$SPARK_VERSION-bin-hadoop$HADOOP_VERSION.tgz" \
-    && tar -xzf /tmp/spark.tgz -C /opt \
-    && mv /opt/spark-$SPARK_VERSION-bin-hadoop$HADOOP_VERSION $SPARK_HOME \
-    && rm /tmp/spark.tgz
+    procps \
+    curl \
+    && rm -rf /var/lib/apt/lists/*
 
-# Cria o diretório de volume e ajusta as permissões (REFORÇANDO A CORREÇÃO)
-# Isso permite que o contêiner (rodando como root, por exemplo) escreva no volume montado pelo host.
+# --- INSTALAÇÃO EM CAMADAS (Respiro de Memória) ---
+
+# Camada 1: Instala dependências leves e de aplicação (sem DuckDB/Pandas/Pyspark)
+RUN pip install --no-cache-dir \
+    streamlit \
+    boto3 \
+    pyspark==3.4.1 \
+    pandas
+
+# Camada 2: Instalação isolada do DuckDB (isolando o pico de C++)
+RUN pip install --no-cache-dir duckdb --prefer-binary
+
+# Camada 2: Instalação isolada do sqlmesh (isolando o pico de C++)
+RUN pip install --no-cache-dir sqlmesh --prefer-binary
+
+# Configurações de permissão e diretório de trabalho
 RUN mkdir -p ${WORKSPACE_DIR} && chmod -R 777 ${WORKSPACE_DIR}
 
-# Define o diretório de trabalho para onde o volume está montado.
-# ISSO É CRUCIAL: Agora o 'app.py' no CMD será procurado em /workspace
 WORKDIR ${WORKSPACE_DIR} 
 
-# Copia os arquivos de configuração do Poetry
-COPY pyproject.toml poetry.lock ./
-
-# Instala as dependências do Poetry
-RUN curl -sSL https://install.python-poetry.org | python3 - && \
-    poetry config virtualenvs.create false && \
-    poetry install --no-root --no-interaction --no-ansi
-
-# Seus arquivos de código (app.py, data_pipeline.py) são fornecidos pelo volume do docker-compose.yml.
+# COPIA SEUS CÓDIGOS
 COPY . .
 
-# Expõe a porta do Streamlit
-EXPOSE 8501
-
-# Comando padrão para iniciar a aplicação Streamlit
-CMD ["poetry", "run", "streamlit", "run", "app.py", "--server.port", "8501", "--server.address", "0.0.0.0"]
+# Comando de entrada: Streamlit (executado diretamente)
+CMD ["streamlit", "run", "app.py", "--server.port", "8501", "--server.address", "0.0.0.0"]

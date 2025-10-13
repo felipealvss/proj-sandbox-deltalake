@@ -1,29 +1,64 @@
-# docker-compose.yml
+# --- Volumes Nomeados ---
+volumes:
+  data_volume: # Usado para persistir o cache Delta, DuckDB e credenciais
+    driver: local
+
 services:
-  data_toolkit:
-    # Use 'build' em vez de apenas 'image'
-    build:
-      context: .  # Onde o Dockerfile está (neste caso, o diretório atual)
-      dockerfile: Dockerfile
+  # ----------------------------------------------------
+  # SERVIÇO 1: AMBIENTE SPARK/JUPYTER (Infraestrutura)
+  # ----------------------------------------------------
+  spark_env:
+    # Imagem robusta que já tem Spark, Java e Jupyter configurados
+    image: jupyter/all-spark-notebook:spark-3.4.1
+    container_name: spark_notebook
     
-    # Você ainda mantém o nome da imagem para referência local
-    image: data-toolkit:latest 
+    # Inicia apenas o Jupyter Lab (o Spark Master é ignorado)
+    entrypoint: ["jupyter", "lab", "--ServerApp.ip='0.0.0.0'", "--ServerApp.port=8888", "--ServerApp.allow_root=True", "--ServerApp.token=''", "--ServerApp.password=''"]
     
-    container_name: data_toolkit_shell
-
     ports:
-      - "8888:8888" # (Porta do Jupyter)
-      - "8501:8501" # NOVO: Porta do Streamlit
-    
+      - "8888:8888" # Jupyter Lab
+      - "4040:4040" # Spark UI (ainda mapeada para a UI do modo local no Streamlit)
+      
     volumes:
-      - ~/.aws:/root/.aws:ro
-      - .:/workspace:cached 
-
-    working_dir: /workspace
-
+      # Mapeia as credenciais AWS do host para o usuário jovyan
+      - ~/.aws:/home/jovyan/.aws:ro
+      # Volume compartilhado para persistir dados Delta e DuckDB
+      - data_volume:/home/jovyan/work:cached
+    
     environment:
       - AWS_PROFILE=docker-manual-profile
-      #docker-manual-profile
       - AWS_REGION=sa-east-1
-    stdin_open: true
-    tty: true
+      
+    user: root # Garante que o Boto3 e Spark consigam acessar os volumes
+
+  # ----------------------------------------------------
+  # SERVIÇO 2: APLICAÇÃO STREAMLIT (Interface)
+  # ----------------------------------------------------
+  streamlit_app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    
+    image: data-toolkit:latest 
+    container_name: data_toolkit_shell
+    
+    # Adiciona o serviço Streamlit à mesma rede
+    depends_on:
+      - spark_env
+      
+    ports:
+      - "8501:8501" # Streamlit App
+      
+    volumes:
+      # CORREÇÃO FINAL AWS: Mapeia as credenciais para o diretório inicial do usuário root no contêiner Streamlit.
+      - ~/.aws:/root/.aws:ro
+      # Volume de dados COMPARTILHADO.
+      - data_volume:/app:cached
+      # Mapeia o código fonte para que o Streamlit possa ser atualizado
+      - .:/app:cached 
+      
+    working_dir: /app
+    
+    environment:
+      - AWS_PROFILE=docker-manual-profile
+      - AWS_REGION=sa-east-1
