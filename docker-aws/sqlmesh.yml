@@ -1,0 +1,22 @@
+# sqlmesh.yml
+gateways:
+  duckdb_local:
+    connection:
+      type: duckdb
+      database: /app/delta_cache.duckdb
+      schema: main
+    state_connection:
+      type: duckdb
+      database: /app/delta_cache.duckdb
+      schema: sqlmesh_state
+
+default_gateway: duckdb_local
+
+model_defaults:
+  dialect: duckdb
+  start: 2024-01-01
+  owner: "felipe"
+
+snapshots:
+  - name: tb_salarios
+    kind: full
